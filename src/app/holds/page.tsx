@@ -1,4 +1,5 @@
 import { AppShell } from "@/app/_components/app-shell";
+import { ClientLink } from "@/app/clients/_components/client-link";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -19,7 +20,7 @@ export default async function HoldsPage({ searchParams }: PageProps<"/holds">) {
 
   const { data: holds, error } = await supabase
     .from("hold_list")
-    .select("hold_id, therapist_name, starts_at, client_name, held_until, status")
+    .select("hold_id, therapist_name, starts_at, client_id, client_name, held_until, status")
     .order("starts_at")
     // Рівний час слоту (два записи на один слот): без другого ключа порядок між перезавантаженнями міг би мінятися.
     .order("hold_id");
@@ -48,7 +49,9 @@ export default async function HoldsPage({ searchParams }: PageProps<"/holds">) {
               <TableRow key={h.hold_id} data-testid="hold">
                 <TableCell className="font-mono font-medium">{h.starts_at ? formatPracticeDateTime(h.starts_at) : ""}</TableCell>
                 <TableCell>{h.therapist_name}</TableCell>
-                <TableCell>{h.client_name}</TableCell>
+                <TableCell>
+                  <ClientLink id={h.client_id} name={h.client_name} />
+                </TableCell>
                 <TableCell>
                   <span className="flex items-center gap-2">
                     <StatusBadge status={h.status} data-testid="hold-status" />

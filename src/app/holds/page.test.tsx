@@ -2,7 +2,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Сторінка без Next і бази: requireRole дає фейковий Supabase; server actions і Link — заглушки.
-type Hold = { hold_id: string; therapist_name: string; starts_at: string; client_name: string; held_until: string | null; status: string };
+type Hold = {
+  hold_id: string;
+  therapist_name: string;
+  starts_at: string;
+  client_id: string;
+  client_name: string;
+  held_until: string | null;
+  status: string;
+};
 let holds: Hold[] = [];
 let failure: unknown = null;
 let role = "scheduler";
@@ -48,6 +56,7 @@ const hold = (id: string, status: string, heldUntil: string | null): Hold => ({
   hold_id: id,
   therapist_name: "Therapist One",
   starts_at: "2026-11-05T10:00:00-08:00",
+  client_id: "c1",
   client_name: "client1",
   held_until: heldUntil,
   status,
@@ -98,6 +107,12 @@ describe("/holds", () => {
     expect(html.match(/>Confirm</g)).toHaveLength(1);
     // Кнопки в різних рядках розрізняються за клієнтом і слотом.
     expect(html).toContain('aria-label="Confirm hold for client1 at 2026-11-05 10:00"');
+  });
+
+  it("ім'я клієнта в рядку утримання веде на його картку", async () => {
+    holds = [hold("h1", "Held", "2026-11-03T14:30:00-08:00")];
+    const html = await render();
+    expect(html).toContain('<a href="/clients/c1">client1</a>');
   });
 
   it("AC-HOLD-38: сторінка просить базу впорядкувати утримання за часом слоту від найближчого (з другим ключем для рівних)", async () => {

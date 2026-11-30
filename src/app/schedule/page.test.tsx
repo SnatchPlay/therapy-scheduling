@@ -9,6 +9,7 @@ type Slot = {
   starts_at: string;
   ends_at: string;
   status: string;
+  client_id: string | null;
   client_name: string | null;
   held_until: string | null;
 };
@@ -48,9 +49,12 @@ const slot = (day: string, time: string, status: string, client: string | null =
   starts_at: `${day}T${time}:00-08:00`,
   ends_at: `${day}T${String(Number(time.slice(0, 2)) + 1).padStart(2, "0")}:00:00-08:00`,
   status,
+  client_id: client && `id-${client}`,
   client_name: client,
   held_until: heldUntil,
 });
+// Видимий текст без тегів: дата в заголовку дня й у «Held until» — в окремому span, щоб не розривалась у вузькій колонці.
+const text = (html: string) => html.replace(/<[^>]+>/g, "");
 const statuses = (html: string) => [...html.matchAll(/data-testid="slot-status">(\w+)</g)].map((m) => m[1]);
 
 beforeEach(() => {
@@ -92,15 +96,15 @@ describe("/schedule", () => {
     expect(rpcCall).toEqual({ name: "slots_between", args: { p_therapist_id: "t1", p_from: "2026-11-02", p_to: "2026-11-09" } });
     expect(html).toContain("2026-11-02 – 2026-11-08");
     expect(statuses(html)).toEqual(["Confirmed", "Held", "Free", "Free"]);
-    expect(html).toContain("Monday 2026-11-02");
-    expect(html).toContain("Friday 2026-11-06");
+    expect(text(html)).toContain("Monday 2026-11-02");
+    expect(text(html)).toContain("Friday 2026-11-06");
     // Заголовок дня пов'язаний зі своїм списком, а повідомлення про порожній тиждень не показано, коли слоти є.
     expect(html).toContain('aria-labelledby="day-2026-11-02"');
     expect(html).toContain('id="day-2026-11-06"');
     expect(html).not.toContain("No slots this week.");
     expect(html).toContain("10:00–11:00");
     expect(html).toContain("client1");
-    expect(html).toContain("Held until 2026-11-07 10:00");
+    expect(text(html)).toContain("Held until 2026-11-07 10:00");
     expect(html.match(/Held until/g)).toHaveLength(1);
     expect(html).not.toContain("2026-11-12");
   });
@@ -113,10 +117,10 @@ describe("/schedule", () => {
 
   it("AC-HOLD-30: слот понеділка 23:00 за часом практики (у UTC вже вівторок) — під «Monday 2026-11-02»", async () => {
     slots = [
-      { slot_id: "late", starts_at: "2026-11-03T07:00:00Z", ends_at: "2026-11-03T08:00:00Z", status: "Free", client_name: null, held_until: null },
+      { slot_id: "late", starts_at: "2026-11-03T07:00:00Z", ends_at: "2026-11-03T08:00:00Z", status: "Free", client_id: null, client_name: null, held_until: null },
     ];
     const html = await render({ week: "2026-11-04" });
-    expect(html).toContain("Monday 2026-11-02");
+    expect(text(html)).toContain("Monday 2026-11-02");
     expect(html).not.toContain("Tuesday");
   });
 
@@ -131,11 +135,32 @@ describe("/schedule", () => {
     const html = await render({ week: "2026-11-09" });
     expect(rpcCall?.args).toMatchObject({ p_from: "2026-11-09", p_to: "2026-11-16" });
     expect(html).toContain("2026-11-09 – 2026-11-15");
-    expect(html).toContain("Thursday 2026-11-12");
+    expect(text(html)).toContain("Thursday 2026-11-12");
     expect(statuses(html)).toEqual(["Confirmed"]);
     expect(html).toContain('href="/schedule?week=2026-11-02"');
     expect(html).toContain('href="/schedule?week=2026-11-16"');
     expect(html).toContain('href="/schedule"');
+  });
+
+  it("ім'я клієнта в слоті веде на його картку; вільний слот посилання не має", async () => {
+    slots = [slot("2026-11-02", "10:00", "Confirmed", "client1"), slot("2026-11-02", "11:00", "Free")];
+    const html = await render();
+    expect(html.match(/href="\/clients\//g)).toEqual(['href="/clients/']);
+    expect(html).toContain('href="/clients/id-client1">client1</a>');
+  });
+
+  it("слот, чию картку база вже не віддає (client_id без імені), — без посилання на картку", async () => {
+    slots = [{ ...slot("2026-11-02", "10:00", "Held", null, "2026-11-03T09:00:00-08:00"), client_id: "c9" }];
+    const html = await render();
+    expect(html).not.toContain('href="/clients/');
+  });
+
+  it("та сама година стоїть в одному рядку сітки в усіх днях, навіть коли в одного дня немає ранішого слота", async () => {
+    slots = [slot("2026-11-02", "10:00", "Confirmed", "client1"), slot("2026-11-06", "09:00", "Free"), slot("2026-11-06", "10:00", "Free")];
+    const html = await render();
+    // Рядки списку дня: 09:00 → 1, 10:00 → 2; у понеділка 10:00 теж у рядку 2.
+    const rows = [...html.matchAll(/<li [^>]*>/g)].filter((m) => m[0].includes('data-testid="slot"')).map((m) => m[0].match(/grid-row:(\d+)/)?.[1]);
+    expect(rows).toEqual(["2", "1", "2"]);
   });
 
   it("AC-HOLD-21: слот простроченого утримання — «Free» і без клієнта", async () => {

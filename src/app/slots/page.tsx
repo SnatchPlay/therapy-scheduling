@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/app/_components/app-shell";
+import { ClientLink } from "@/app/clients/_components/client-link";
 import { StatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -118,10 +119,10 @@ export default async function SlotsPage({ searchParams }: PageProps<"/slots">) {
             <StatusBadge status={s.status} data-testid="slot-status" />
             {s.status === "Held" && s.held_until ? (
               <span>
-                {s.client_name} · Held until {formatPracticeDateTime(s.held_until)}
+                <ClientLink id={s.client_id} name={s.client_name} /> · Held until {formatPracticeDateTime(s.held_until)}
               </span>
             ) : null}
-            {s.status === "Confirmed" ? <span>{s.client_name}</span> : null}
+            {s.status === "Confirmed" ? <ClientLink id={s.client_id} name={s.client_name} /> : null}
             {s.holdable && clients.length === 0 ? (
               <Link href="/clients/new" className={buttonVariants({ variant: "link" }) + " ml-auto"}>
                 Create a client first
