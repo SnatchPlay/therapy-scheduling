@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClientLink } from "./client-link";
 
 /** Колонки картки для select: сторінки списку й картки читають одне й те саме. */
 export const CLIENT_COLUMNS =
@@ -48,9 +48,7 @@ export function ClientCard({ client, linked = false }: { client: ClientCardData;
           </span>
           <span className="flex min-w-0 flex-col">
             {linked ? (
-              <Link href={`/clients/${client.id}`} className="truncate text-primary underline-offset-4 hover:underline">
-                {client.full_name}
-              </Link>
+              <ClientLink id={client.id} name={client.full_name} className="truncate" />
             ) : (
               <span className="truncate">{client.full_name}</span>
             )}

@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/app/_components/app-shell";
+import { ClientLink } from "@/app/clients/_components/client-link";
 import { StatusBadge } from "@/components/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -37,7 +38,10 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
     : { data: [], error: null };
   if (error) throw error;
   // Слоти вже за часом; групуємо за днями практики, дні без слотів не показуємо.
-  const days = Map.groupBy(withSlotTimes(slots), (s) => practiceDate(s.starts_at));
+  const rows = withSlotTimes(slots);
+  const days = Map.groupBy(rows, (s) => practiceDate(s.starts_at));
+  // Рядок сітки — година початку: та сама година стоїть на одній висоті в усіх днях, хоч би якої висоти були картки.
+  const hours = [...new Set(rows.map((s) => formatPracticeTime(s.starts_at)))].sort();
 
   return (
     <AppShell role={role} email={email} current="/schedule" width="wide" title="Schedule" description="Your week at a glance." notice={noticeFor(params.msg)}>
@@ -65,26 +69,49 @@ export default async function SchedulePage({ searchParams }: PageProps<"/schedul
       </nav>
 
       {days.size === 0 && me ? <EmptyState title="No slots this week.">Use the week buttons above to check another week.</EmptyState> : null}
-      {/* Дні — колонки на широкому екрані й стовпчик на вузькому; дні без слотів не показуємо. Слот — картка зі смужкою
-          кольору статусу ліворуч: статус завжди ще й словом у StatusBadge. */}
-      <div className="grid gap-x-4 gap-y-6 md:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]">
-        {[...days].map(([day, rows]) => (
-          <section key={day} className="flex min-w-0 flex-col gap-2" aria-labelledby={`day-${day}`}>
-            <div className="flex items-center gap-2 border-b border-border pb-2">
+      {/* Дні — колонки від lg і стовпчик на вужчому екрані; дні без слотів не показуємо. Від lg сітка має рядок на кожну
+          годину, день і його список займають ті самі рядки (subgrid), тож години вирівняні між днями. Позиції в сітці —
+          inline style, бо їх кількість залежить від тижня; поза сіткою (flex) браузер їх не застосовує. Колонка не вужча за
+          8rem (вміщує бейдж і «Held until»): тиждень із 6–7 днями на вузькому lg прокручується вбік. Слот — картка зі
+          смужкою кольору статусу ліворуч: статус завжди ще й словом у StatusBadge. */}
+      <div
+        className="flex flex-col gap-6 lg:grid lg:gap-x-3 lg:gap-y-2 lg:overflow-x-auto"
+        style={{ gridTemplateColumns: `repeat(${days.size}, minmax(8rem, 1fr))`, gridTemplateRows: `auto repeat(${hours.length}, auto)` }}
+      >
+        {[...days].map(([day, dayRows]) => (
+          <section
+            key={day}
+            className="flex min-w-0 flex-col gap-2 lg:grid lg:grid-rows-subgrid"
+            style={{ gridRow: `span ${hours.length + 1}` }}
+            aria-labelledby={`day-${day}`}
+          >
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
               <h2 id={`day-${day}`} className="text-base font-semibold">
-                {weekdayName(day)} {day}
+                {weekdayName(day)} <span className="whitespace-nowrap">{day}</span>
               </h2>
               {day === today ? <span className="rounded-sm bg-primary px-1.5 py-0.5 text-xs font-medium text-primary-foreground">Today</span> : null}
             </div>
-            <ul className="flex flex-col gap-2 text-sm">
-              {rows.map((s) => (
-                <li key={s.slot_id} className={cn("flex flex-col gap-1.5 rounded-lg border border-l-4 bg-card p-3", SLOT_STRIPE[s.status ?? ""] ?? "border-l-border")} data-testid="slot">
-                  <span className="font-mono font-medium">
-                    {formatPracticeTime(s.starts_at)}–{formatPracticeTime(s.ends_at)}
+            <ul className="flex flex-col gap-2 text-sm lg:grid lg:grid-rows-subgrid" style={{ gridRow: `span ${hours.length}` }}>
+              {dayRows.map((s) => (
+                <li
+                  key={s.slot_id}
+                  className={cn("flex min-w-0 flex-col gap-1 rounded-lg border border-l-4 bg-card px-3 py-2", SLOT_STRIPE[s.status ?? ""] ?? "border-l-border")}
+                  style={{ gridRow: hours.indexOf(formatPracticeTime(s.starts_at)) + 1 }}
+                  data-testid="slot"
+                >
+                  {/* На вузькому екрані статус праворуч від часу; у вузьких колонках сітки — під часом, однаково для всіх статусів. */}
+                  <span className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:gap-1">
+                    <span className="font-mono font-medium whitespace-nowrap">
+                      {formatPracticeTime(s.starts_at)}–{formatPracticeTime(s.ends_at)}
+                    </span>
+                    <StatusBadge status={s.status} data-testid="slot-status" />
                   </span>
-                  <StatusBadge status={s.status} data-testid="slot-status" />
-                  {s.client_name ? <span className="font-medium">{s.client_name}</span> : null}
-                  {s.held_until ? <span className="text-xs text-muted-foreground">Held until {formatPracticeDateTime(s.held_until)}</span> : null}
+                  <ClientLink id={s.client_id} name={s.client_name} className="font-medium break-words" />
+                  {s.held_until ? (
+                    <span className="text-xs text-muted-foreground">
+                      Held until <span className="whitespace-nowrap">{formatPracticeDateTime(s.held_until)}</span>
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>

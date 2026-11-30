@@ -2,7 +2,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Сторінка без Next і бази: requireRole дає фейковий Supabase; server actions і Link — заглушки.
-type Slot = { slot_id: string; starts_at: string; ends_at: string; status: string; holdable: boolean };
+type Slot = {
+  slot_id: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  holdable: boolean;
+  client_id?: string;
+  client_name?: string;
+  held_until?: string;
+};
 let slots: Slot[] = [];
 let withClients = true;
 let role = "scheduler";
@@ -155,6 +164,16 @@ describe("/slots", () => {
     expect(html.indexOf('data-testid="slot"')).toBeGreaterThan(message);
     expect(html.match(/data-testid="slot"/g)).toHaveLength(2);
     expect(html).not.toContain(">Hold<");
+  });
+
+  it("ім'я клієнта в утриманому й підтвердженому слоті веде на його картку", async () => {
+    slots = [
+      { ...slot("10:00", "Held", false), client_id: "c1", client_name: "Client One", held_until: "2026-11-05T09:00:00-08:00" },
+      { ...slot("11:00", "Confirmed", false), client_id: "c7", client_name: "Client Seven" },
+    ];
+    const html = await render();
+    expect(html).toContain('<a href="/clients/c1">Client One</a> · Held until 2026-11-05 09:00');
+    expect(html).toContain('<a href="/clients/c7">Client Seven</a>');
   });
 
   it("AC-HOLD-33: слоти «Past», «Past», «Held», «Confirmed» — повідомлення, під ним усі чотири слоти зі статусами, без кнопок Hold", async () => {
