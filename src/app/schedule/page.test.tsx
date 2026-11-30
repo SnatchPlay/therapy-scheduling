@@ -53,8 +53,8 @@ const slot = (day: string, time: string, status: string, client: string | null =
   client_name: client,
   held_until: heldUntil,
 });
-// Видимий текст без тегів: дата в заголовку дня й у «Held until» — в окремому span, щоб не розривалась у вузькій колонці.
-const text = (html: string) => html.replace(/<[^>]+>/g, "");
+// Дата в заголовку дня й у «Held until» — в окремому span, щоб не розривалась у вузькій колонці.
+const wrapped = (before: string, value: string) => new RegExp(`${before} <span[^>]*>${value}</span>`);
 const statuses = (html: string) => [...html.matchAll(/data-testid="slot-status">(\w+)</g)].map((m) => m[1]);
 
 beforeEach(() => {
@@ -96,15 +96,15 @@ describe("/schedule", () => {
     expect(rpcCall).toEqual({ name: "slots_between", args: { p_therapist_id: "t1", p_from: "2026-11-02", p_to: "2026-11-09" } });
     expect(html).toContain("2026-11-02 – 2026-11-08");
     expect(statuses(html)).toEqual(["Confirmed", "Held", "Free", "Free"]);
-    expect(text(html)).toContain("Monday 2026-11-02");
-    expect(text(html)).toContain("Friday 2026-11-06");
+    expect(html).toMatch(wrapped("Monday", "2026-11-02"));
+    expect(html).toMatch(wrapped("Friday", "2026-11-06"));
     // Заголовок дня пов'язаний зі своїм списком, а повідомлення про порожній тиждень не показано, коли слоти є.
     expect(html).toContain('aria-labelledby="day-2026-11-02"');
     expect(html).toContain('id="day-2026-11-06"');
     expect(html).not.toContain("No slots this week.");
     expect(html).toContain("10:00–11:00");
     expect(html).toContain("client1");
-    expect(text(html)).toContain("Held until 2026-11-07 10:00");
+    expect(html).toMatch(wrapped("Held until", "2026-11-07 10:00"));
     expect(html.match(/Held until/g)).toHaveLength(1);
     expect(html).not.toContain("2026-11-12");
   });
@@ -120,7 +120,7 @@ describe("/schedule", () => {
       { slot_id: "late", starts_at: "2026-11-03T07:00:00Z", ends_at: "2026-11-03T08:00:00Z", status: "Free", client_id: null, client_name: null, held_until: null },
     ];
     const html = await render({ week: "2026-11-04" });
-    expect(text(html)).toContain("Monday 2026-11-02");
+    expect(html).toMatch(wrapped("Monday", "2026-11-02"));
     expect(html).not.toContain("Tuesday");
   });
 
@@ -135,7 +135,7 @@ describe("/schedule", () => {
     const html = await render({ week: "2026-11-09" });
     expect(rpcCall?.args).toMatchObject({ p_from: "2026-11-09", p_to: "2026-11-16" });
     expect(html).toContain("2026-11-09 – 2026-11-15");
-    expect(text(html)).toContain("Thursday 2026-11-12");
+    expect(html).toMatch(wrapped("Thursday", "2026-11-12"));
     expect(statuses(html)).toEqual(["Confirmed"]);
     expect(html).toContain('href="/schedule?week=2026-11-02"');
     expect(html).toContain('href="/schedule?week=2026-11-16"');
